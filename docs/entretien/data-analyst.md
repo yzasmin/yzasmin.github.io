@@ -1,10 +1,10 @@
-Huit questions probables d'un recruteur technique sur l'analyse DVF de l'Hérault (projet 3), avec des réponses courtes fondées sur le dépôt.
+Dix questions probables d'un recruteur technique sur l'analyse DVF de l'Hérault (projet 3), avec des réponses courtes fondées sur le dépôt.
 
 # Entretien : marché immobilier de l'Hérault (DVF)
 
 Sources des chiffres : dépôt `github.com/yzasmin/dvf-herault-immobilier`, dossier `results/`
 (`journal_nettoyage.csv`, `ind_annee_type.csv`, `ic_evolutions.csv`, `ind_commune_annee_type.csv`,
-`mesures_dax_sql.csv`, `concordance_dax_powerbi.csv`, `chiffres_cles.json`).
+`mesures_dax_sql.csv`, `concordance_dax_powerbi.csv`, `chiffres_cles.json`, `assistant/evaluation_*.json`).
 
 ## 1. Quelle est la première erreur que font les gens avec les DVF ?
 
@@ -99,3 +99,34 @@ Aucun serveur à maintenir, aucun compte tiers, et surtout aucune donnée indivi
 sont publiés, conformément aux conditions d'utilisation DVF, avec une balise `noindex` sur les pages. Le coût est
 le premier chargement, environ 30 Mo de Python. La même application se lance en local avec
 `uv run streamlit run app/streamlit_app.py`, sans modification.
+
+## 9. Comment fonctionne l'assistant, et pourquoi Claude n'écrit-il pas lui-même le DAX ?
+
+Claude reçoit les 20 mesures lues dans `Mesures.tmdl`, avec leur formule et leur format, et compose une requête :
+des mesures choisies dans cette liste, des axes, des filtres, un tri. Le schéma de l'outil est strict, donc une
+mesure qui n'existe pas dans le modèle est refusée avant toute exécution. Un moteur Python calcule ensuite ces
+mesures sur les tables du modèle, en lecture seule, et renvoie des valeurs déjà formatées comme dans Power BI.
+
+Si Claude écrivait son DAX ou son SQL, il pourrait recalculer « le prix médian » à sa façon, par exemple sans le
+seuil de 30 ventes, et afficher un chiffre différent de celui du rapport. Ici, une question posée à l'assistant et
+la même question lue dans le rapport donnent le même nombre. Pour le vérifier, chaque réponse est accompagnée de
+la requête DAX équivalente, à coller dans la vue Requête DAX de Power BI Desktop. Le moteur est lui-même testé :
+il recalcule chaque valeur que Power BI Desktop a renvoyée pour les quatre requêtes de contrôle, sans écart.
+
+## 10. Comment savez-vous que l'assistant ne se trompe pas, et combien coûte-t-il ?
+
+Je l'ai évalué le 01/12/2026 sur 26 questions : 20 chiffrées, dont les réponses attendues viennent des sorties de
+Power BI et du pipeline SQL, et 6 hors périmètre (loyers, logement social, Lyon, 2027, terrains, adresse d'une
+vente). Claude Opus 5.5 donne les 20 réponses justes et refuse les 6 pièges, pour 0,027 $ par question. Claude
+Haiku 5.5 en réussit 19 sur 20 pour 0,0007 $.
+
+L'erreur de Haiku est intéressante : pour « l'évolution entre 2021 et 2025 », il a filtré les deux années à la
+fois, ce qui calcule une médiane sur 2021 et 2025 réunies (4,3 % au lieu de 9,8 %). Il a vu l'incohérence et n'a
+pas donné de pourcentage. C'est pour repérer ce genre de cas qu'une évaluation passe avant l'ouverture aux
+utilisateurs. La correction tient dans la description de l'outil, mais elle doit être suivie d'une nouvelle
+évaluation.
+
+Les limites que je donnerais spontanément : 26 questions écrites par moi, pas par des utilisateurs ; une mesure
+ajoutée dans Power BI doit aussi être codée dans le moteur ; et la médiane d'une commune qui n'a qu'une vente donne
+le prix de cette vente, il faudrait donc masquer les médianes calculées sur moins de 30 ventes avant l'envoi à
+l'API. Sur des données de locataires, ce serait la première chose à régler.

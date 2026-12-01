@@ -4,10 +4,10 @@ titre: "Prix de l'immobilier dans l'Hérault"
 ordre: 3
 categorie: 'Analyse et BI'
 famille: analyse
-resume: "Cinq ans de ventes immobilières de l'Hérault (Demandes de valeurs foncières, 412 496 lignes brutes) nettoyées règle par règle sous DuckDB, puis ramenées à des prix médians au m² avec intervalles de confiance. Le résultat se lit dans un rapport Power BI dont les 20 mesures DAX sont contrôlées contre le SQL, et dans une démo Streamlit qui tourne dans le navigateur."
+resume: "Cinq ans de ventes immobilières de l'Hérault (Demandes de valeurs foncières, 412 496 lignes brutes) nettoyées règle par règle sous DuckDB, puis ramenées à des prix médians au m² avec intervalles de confiance. Le résultat se lit dans un rapport Power BI dont les 20 mesures DAX sont contrôlées contre le SQL, dans une démo Streamlit qui tourne dans le navigateur, et par un assistant Claude qui répond en langage naturel à partir de ces 20 mesures."
 statut: publie
 motif: bars
-stack: ['Python', 'DuckDB', 'SQL', 'pandas', 'Power BI', 'DAX', 'TMDL', 'Streamlit', 'stlite', 'uv']
+stack: ['Python', 'DuckDB', 'SQL', 'pandas', 'Power BI', 'DAX', 'TMDL', 'Claude (API)', 'Streamlit', 'stlite', 'uv']
 liens:
   github: 'https://github.com/yzasmin/dvf-herault-immobilier'
   demo: 'https://yzasmin.github.io/dvf-herault-immobilier/demo/'
@@ -18,6 +18,7 @@ metriques:
   - { label: 'Prix médian au m², appartements, 2025', valeur: '3 483 €' }
   - { label: 'Évolution 2021-2025, appartements (IC 95 % : +8,8 à +11,6 %)', valeur: '+10,2 %' }
   - { label: 'Ventes en 2024 par rapport à 2021', valeur: '-30,9 %' }
+  - { label: "Questions de test réussies par l'assistant Claude (Opus 5.5)", valeur: '26/26' }
 ---
 
 ## Contexte et problème
@@ -77,19 +78,27 @@ un modèle Power BI documenté et une démo publique qui ne demande rien à inst
    rééchantillons, graine fixée), calculé par lots de 100 pour tenir dans la mémoire disponible.
 6. Côté livraison : un notebook exécuté de bout en bout, quatre graphiques, et la démo Streamlit publiée via
    stlite (Streamlit compilé en WebAssembly) sur GitHub Pages, donc sans serveur ni compte tiers.
+7. Ajouté le 01/12/2026 : un assistant conversationnel (`assistant/`) répond aux questions posées en français. Claude
+   reçoit les 20 mesures lues dans le fichier TMDL du modèle et compose une requête : des mesures, des axes (année,
+   mois, commune, type de bien), des filtres et un tri. Il n'écrit ni SQL ni DAX. Un moteur Python calcule ces mesures
+   sur les tables du modèle, en lecture seule, renvoie à Claude les valeurs déjà formatées comme dans Power BI, et
+   donne à l'utilisateur la requête DAX équivalente, qu'il peut coller dans Power BI Desktop pour vérifier le chiffre.
 
 ## Choix techniques
 
-| Choix                                 | Plutôt que                   | Pourquoi                                                                                                                                       |
-| ------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| DuckDB sur les `.csv.gz`              | pandas en mémoire            | 412 496 lignes lues sans décompression sur disque, avec `memory_limit='600MB'` sur un poste où il reste souvent moins de 1 Go libre            |
-| Analyse à la mutation                 | analyse ligne à ligne        | La valeur foncière est répétée sur chaque ligne d'une mutation : agréger d'abord évite de compter un prix plusieurs fois                       |
-| Médiane et quartiles                  | moyenne                      | La distribution du prix au m² a une longue queue à droite : la moyenne 2025 (3 602 €/m² pour les appartements) dépasse la médiane (3 483 €/m²) |
-| IQR sur le log du prix au m²          | bornes fixes en euros        | Une borne fixe vieillit mal et dépend du type de bien ; le log symétrise la distribution et rend la règle comparable d'une année à l'autre     |
-| Seuil de 30 ventes par commune        | publier toutes les communes  | Une médiane sur 5 ventes n'est pas un indicateur ; le seuil laisse 25 communes sur 143 pour les appartements 2025, mais 93 % des ventes        |
-| stlite sur GitHub Pages               | Streamlit Community Cloud    | Démo publique sans compte tiers ni serveur à maintenir, hébergée dans le même dépôt que le code                                                |
-| Projet Power BI `.pbip` (modèle TMDL) | fichier `.pbix` binaire      | Le modèle et les mesures sont du texte : relecture, diff et génération depuis `mesures.dax`, une seule définition des mesures dans le dépôt    |
-| Mesures DAX contrôlées contre le SQL  | croire le rapport sur parole | Les 20 mesures sont interrogées dans le moteur de Power BI puis comparées au même calcul DuckDB : 129 comparaisons, aucune différence          |
+| Choix                                              | Plutôt que                                | Pourquoi                                                                                                                                                         |
+| -------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DuckDB sur les `.csv.gz`                           | pandas en mémoire                         | 412 496 lignes lues sans décompression sur disque, avec `memory_limit='600MB'` sur un poste où il reste souvent moins de 1 Go libre                              |
+| Analyse à la mutation                              | analyse ligne à ligne                     | La valeur foncière est répétée sur chaque ligne d'une mutation : agréger d'abord évite de compter un prix plusieurs fois                                         |
+| Médiane et quartiles                               | moyenne                                   | La distribution du prix au m² a une longue queue à droite : la moyenne 2025 (3 602 €/m² pour les appartements) dépasse la médiane (3 483 €/m²)                   |
+| IQR sur le log du prix au m²                       | bornes fixes en euros                     | Une borne fixe vieillit mal et dépend du type de bien ; le log symétrise la distribution et rend la règle comparable d'une année à l'autre                       |
+| Seuil de 30 ventes par commune                     | publier toutes les communes               | Une médiane sur 5 ventes n'est pas un indicateur ; le seuil laisse 25 communes sur 143 pour les appartements 2025, mais 93 % des ventes                          |
+| stlite sur GitHub Pages                            | Streamlit Community Cloud                 | Démo publique sans compte tiers ni serveur à maintenir, hébergée dans le même dépôt que le code                                                                  |
+| Projet Power BI `.pbip` (modèle TMDL)              | fichier `.pbix` binaire                   | Le modèle et les mesures sont du texte : relecture, diff et génération depuis `mesures.dax`, une seule définition des mesures dans le dépôt                      |
+| Mesures DAX contrôlées contre le SQL               | croire le rapport sur parole              | Les 20 mesures sont interrogées dans le moteur de Power BI puis comparées au même calcul DuckDB : 129 comparaisons, aucune différence                            |
+| Claude choisit parmi les mesures du modèle         | Claude écrit sa propre requête SQL ou DAX | Une mesure validée dans le rapport n'est jamais recalculée autrement, et le schéma de l'outil refuse toute mesure absente du fichier TMDL                        |
+| Moteur Python qui reproduit les mesures DAX        | interroger Power BI Desktop ouvert        | L'assistant tourne sans Power BI ni licence ; les tests recalculent chaque valeur renvoyée par Power BI Desktop pour les quatre requêtes de contrôle, sans écart |
+| Réponses de Claude enregistrées avec une empreinte | rappeler l'API à chaque test              | L'évaluation se rejoue sans clé ni coût, et un test échoue si les instructions, le catalogue des mesures ou un résultat ont changé depuis                        |
 
 ## Résultats et métriques
 
@@ -131,10 +140,29 @@ relatif maximal 4,8e-14, soit l'arrondi des flottants).
 
 ![Le rapport Power BI ouvert dans Power BI Desktop : cartes, courbe des prix, volumes et tableau par année](/images/projets/data-analyst/rapport-power-bi.png)
 
+L'assistant a été évalué le 01/12/2026 sur 26 questions que j'ai rédigées (`assistant/questions.json`). Pour les 20
+questions chiffrées, la réponse attendue vient des sorties de Power BI Desktop ou du pipeline SQL, jamais du moteur
+évalué. Les 6 autres sortent du périmètre (loyers, logement social, Lyon, 2027, terrains à bâtir, adresse d'une
+vente) et l'assistant doit refuser d'y répondre. Une réponse chiffrée est comptée juste quand toutes les valeurs
+attendues y figurent au format de Power BI (`results/assistant/evaluation_claude-opus-5-5.json` et
+`evaluation_claude-haiku-5-5.json`).
+
+| Modèle           | Réponses chiffrées justes | Refus corrects | Délai médian | Coût moyen par question |
+| ---------------- | ------------------------- | -------------- | ------------ | ----------------------- |
+| Claude Opus 5.5  | 20 sur 20                 | 6 sur 6        | 4,0 s        | 0,027 $                 |
+| Claude Haiku 5.5 | 19 sur 20                 | 6 sur 6        | 3,4 s        | 0,0007 $                |
+
+L'erreur de Haiku porte sur « l'évolution du prix médian entre 2021 et 2025 ». Il a filtré les deux années à la
+fois, si bien que la médiane porte sur 2021 et 2025 réunies et que l'évolution calculée tombe à 4,3 %, au lieu des
+9,8 % que donne 2025 seule. Il a relevé l'incohérence dans sa réponse et n'a donné aucun pourcentage, en citant les
+deux prix justes (3 007 € et 3 301 €). Pour un coût environ 38 fois plus faible, Haiku suffirait aux questions
+simples d'un usage en libre-service ; les questions composées gagnent à passer par Opus.
+
 Chaque chiffre de cette fiche existe dans `results/` du dépôt (`resume.json`, `ind_annee_type.csv`,
-`ic_evolutions.csv`, `ind_commune_annee_type.csv`, `chiffres_cles.json`, `rattrapage_split_sample.csv`), et six
-tests pytest contrôlent l'enchaînement du journal de nettoyage, le respect du seuil de publication et l'égalité
-entre les mesures recalculées et les tables d'indicateurs.
+`ic_evolutions.csv`, `ind_commune_annee_type.csv`, `chiffres_cles.json`, `rattrapage_split_sample.csv`,
+`assistant/`). Dix-huit tests pytest contrôlent l'enchaînement du journal de nettoyage, le respect du seuil de
+publication, l'égalité entre les mesures recalculées et les tables d'indicateurs, et, pour l'assistant, la
+concordance de son moteur avec Power BI et le rejeu des réponses enregistrées.
 
 ![Classement des communes de l'Hérault par prix médian au m² des appartements en 2025](/images/projets/data-analyst/communes-appartements.png)
 
@@ -155,6 +183,10 @@ situe vraiment une commune cette année, et sur combien de ventes repose ce chif
 - **Estimé, au conditionnel** : en supposant qu'un analyste mette une demi-journée à refaire ce
   dédoublonnage et ces médianes à la main à chaque millésime, ordre de grandeur courant dans un service
   d'études, la chaîne ramènerait ce travail à une minute et demie de calcul, plus la relecture.
+- **Mesuré** : un chargé d'études peut aussi poser sa question en français sans ouvrir le rapport. Sur 26 questions
+  de test, l'assistant fondé sur Claude Opus 5.5 donne les 20 réponses chiffrées justes et refuse les 6 questions
+  hors périmètre, pour 0,027 $ par question en moyenne (`results/assistant/evaluation_claude-opus-5-5.json`).
+  Non démontré : aucun utilisateur ne l'a encore essayé en dehors de ce jeu de questions.
 
 ## Limites et pistes d'amélioration
 
@@ -174,5 +206,13 @@ situe vraiment une commune cette année, et sur combien de ventes repose ce chif
 - **Périmètre DVF** : l'Alsace, la Moselle et Mayotte ne sont pas couvertes par ces fichiers (livre foncier propre) ;
   l'Hérault l'est intégralement. La publication est semestrielle, avec plusieurs mois de décalage et des mutations
   qui peuvent s'ajouter rétroactivement sur les années passées.
+- **Assistant** : 26 questions écrites par moi ne disent rien des formulations que je n'ai pas prévues ; il faudrait
+  un jeu de questions posées par de vrais utilisateurs. Le moteur recalcule les 20 mesures actuelles en Python, donc
+  une mesure ajoutée dans Power BI n'est proposée à Claude qu'une fois son calcul écrit et testé. Seuls des agrégats
+  partent vers l'API, mais la mesure « Prix m² médian » d'une commune qui n'a qu'une vente donne le prix de cette
+  vente : le seuil de 30 ventes ne s'applique qu'à la mesure « publiable », dans l'assistant comme dans le modèle. Il
+  faudrait masquer les médianes calculées sur moins de 30 ventes avant tout envoi. Enfin, l'assistant demande une clé
+  d'API et ne figure donc pas dans la démo publique. Prochaine étape pour Haiku : préciser dans la description de
+  l'outil qu'une évolution se lit sur la seule année d'arrivée, puis relancer l'évaluation.
 - **Démo** : stlite télécharge Python dans le navigateur (environ 30 Mo au premier accès). C'est le prix d'une démo
   publique sans serveur ; une version hébergée classique démarrerait plus vite mais demanderait un compte tiers.

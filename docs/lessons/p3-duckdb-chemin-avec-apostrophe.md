@@ -10,3 +10,6 @@ Le chemin du poste contient une apostrophe (« Offre d'emploi ») : elle casse t
 - Autre solution possible : passer les chemins en paramètres (`$chemin`) plutôt que par interpolation de chaîne.
 - Le même piège touche tout outil qui reçoit un chemin dans une chaîne : penser aux commandes shell, où il faut
   citer, et aux `.exe` Windows appelés depuis Git Bash, qui n'acceptent pas les chemins `/c/Users/...`.
+- Retombé dedans le 01/12/2026 dans `assistant/moteur.py` (`read_parquet('...Offre d'emploi...')`) : un module
+  importé ne fait pas de `os.chdir`, donc les chemins absolus y sont passés avec l'apostrophe doublée
+  (`.replace("'", "''")`).
